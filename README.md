@@ -1,6 +1,6 @@
 # ClubWizard
 
-ClubWizard is the Firefox VPN core used by the 8 VPN Android app. It signs in with Firefox Accounts,
+ClubWizard is the Firefox VPN core used by the 8 VPN Android app. The headless runner also builds for Linux, Windows and macOS. It signs in with Firefox Accounts,
 keeps a pool of accounts with automatic failover, and serves a local SOCKS5 / HTTP proxy. The app runs
 it as a child process (`libfxcore.so`).
 
@@ -20,7 +20,7 @@ it as a child process (`libfxcore.so`).
 ## Repository layout
 
 ```
-cmd/fxcore/    Headless runner (built as libfxcore.so for Android)
+cmd/fxcore/    Headless runner (libfxcore.so for Android; fxcore for Linux, Windows, macOS)
 internal/      The core: accounts, sign-in, proxy, routing, service and its local API
 mobile/        Entry points for embedding in an Android process
 tools/sign/    Signing tool for the update check
@@ -39,12 +39,13 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
   -o libfxcore.so ./cmd/fxcore
 ```
 
-Use `GOARCH=arm GOARM=7` or `GOARCH=amd64` for the other Android ABIs. To try it on a computer:
+Use `GOARCH=arm GOARM=7` or `GOARCH=amd64` for the other Android ABIs.
+For desktop, set `GOOS=linux|windows|darwin` and `GOARCH=amd64|arm64`, and name the output `fxcore` (`fxcore.exe` on Windows). To try it on a computer:
 `go run ./cmd/fxcore -data-dir ./dev-data`.
 
 The 8 VPN workflow builds the core from this repository's source (branch `main`), without a release.
 Pushing a tag `v1.x.y` also runs `.github/workflows/release.yml`, which publishes the three Android
-binaries with `SHA256SUMS.txt`; that is optional and only for standalone use.
+binaries and six desktop binaries (Linux, Windows, macOS; amd64 and arm64) with `SHA256SUMS.txt`; that is optional and only for standalone use.
 
 ## Command line
 

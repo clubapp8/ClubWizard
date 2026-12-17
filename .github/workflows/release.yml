@@ -1,7 +1,7 @@
 name: Release
 
 # Optional. The 8 VPN app builds the core from source and does not download these files;
-# this workflow is for people who want the binaries.
+# this workflow is for people who want the binaries (Android, Linux, Windows, macOS).
 on:
   push:
     tags: ["v1.*.*"]
@@ -11,15 +11,21 @@ permissions:
 
 jobs:
   build:
-    name: libfxcore.so (${{ matrix.abi }})
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: true
       matrix:
         include:
-          - { abi: arm64-v8a,   goarch: arm64, goarm: "" }
-          - { abi: armeabi-v7a, goarch: arm,   goarm: "7" }
-          - { abi: x86_64,      goarch: amd64, goarm: "" }
+          - { name: android-arm64-v8a,   goos: linux,   goarch: arm64, goarm: "", out: libfxcore-arm64-v8a.so }
+          - { name: android-armeabi-v7a, goos: linux,   goarch: arm,   goarm: "7", out: libfxcore-armeabi-v7a.so }
+          - { name: android-x86_64,      goos: linux,   goarch: amd64, goarm: "",  out: libfxcore-x86_64.so }
+          - { name: linux-amd64,         goos: linux,   goarch: amd64, goarm: "",  out: fxcore-linux-amd64 }
+          - { name: linux-arm64,         goos: linux,   goarch: arm64, goarm: "",  out: fxcore-linux-arm64 }
+          - { name: windows-amd64,       goos: windows, goarch: amd64, goarm: "",  out: fxcore-windows-amd64.exe }
+          - { name: windows-arm64,       goos: windows, goarch: arm64, goarm: "",  out: fxcore-windows-arm64.exe }
+          - { name: macos-amd64,         goos: darwin,  goarch: amd64, goarm: "",  out: fxcore-macos-amd64 }
+          - { name: macos-arm64,         goos: darwin,  goarch: arm64, goarm: "",  out: fxcore-macos-arm64 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -33,17 +39,17 @@ jobs:
       - name: Build
         env:
           CGO_ENABLED: "0"
-          GOOS: linux
+          GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
           GOARM: ${{ matrix.goarm }}
         run: |
           mkdir -p out
           go build -trimpath -ldflags "-s -w -buildid= -X github.com/clubapp8/ClubWizard/internal/version.Current=${VERSION}" \
-            -o "out/libfxcore-${{ matrix.abi }}.so" ./cmd/fxcore
+            -o "out/${{ matrix.out }}" ./cmd/fxcore
           ls -l out
       - uses: actions/upload-artifact@v4
         with:
-          name: libfxcore-${{ matrix.abi }}
+          name: fxcore-${{ matrix.name }}
           path: out
           if-no-files-found: error
 
@@ -53,12 +59,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: libfxcore-*
+          pattern: fxcore-*
           merge-multiple: true
           path: dist
       - name: Checksums
         working-directory: dist
-        run: sha256sum libfxcore-*.so | tee SHA256SUMS.txt
+        run: sha256sum * | grep -v SHA256SUMS | tee SHA256SUMS.txt
       - name: Publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
