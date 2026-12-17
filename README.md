@@ -1,5 +1,7 @@
 # ClubWizard
 
+**English** · [فارسی](README.fa.md)
+
 ClubWizard is the Firefox VPN core used by the 8 VPN Android app. The headless runner also builds for Linux, Windows and macOS. It signs in with Firefox Accounts,
 keeps a pool of accounts with automatic failover, and serves a local SOCKS5 / HTTP proxy. The app runs
 it as a child process (`libfxcore.so`).

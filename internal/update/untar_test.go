@@ -182,7 +182,7 @@ func TestAMacReleaseInstalls(t *testing.T) {
 	files := []tarFile{
 		tarRegular("ClubWizard.app/Contents/Info.plist", "plist 1.2.3"),
 		tarExe("ClubWizard.app/Contents/MacOS/ClubWizard", "app 1.2.3"),
-		tarExe("ClubWizard.app/Contents/MacOS/clubwizard", "core 1.2.3"),
+		tarExe("ClubWizard.app/Contents/MacOS/clubwizard-core", "core 1.2.3"),
 		tarExe("ClubWizard.app/Contents/MacOS/clubwizard-tun", "tun 1.2.3"),
 	}
 	if runtime.GOOS != "windows" {
@@ -197,7 +197,7 @@ func TestAMacReleaseInstalls(t *testing.T) {
 	appDir, dataDir := appFolder(t, "1.0.0", false)
 	p := installed(t, appDir, dataDir)
 	contents := filepath.Join(p.Package, "Contents")
-	if read(t, filepath.Join(contents, "MacOS", "clubwizard")) != "core 1.2.3" || read(t, filepath.Join(contents, "MacOS", "ClubWizard")) != "app 1.2.3" {
+	if read(t, filepath.Join(contents, "MacOS", "clubwizard-core")) != "core 1.2.3" || read(t, filepath.Join(contents, "MacOS", "ClubWizard")) != "app 1.2.3" {
 		t.Fatalf("unpacked into %s", p.Package)
 	}
 	if entries, _ := os.ReadDir(p.Package); len(entries) != 1 {
@@ -215,7 +215,7 @@ func TestAppDirIsTheFolderThatHoldsTheCore(t *testing.T) {
 	}{
 		{windowsPackage, "/Users/a/ClubWizard/core/clubwizard.exe", "/Users/a/ClubWizard"},
 		{linuxPackage, "/home/a/.local/opt/clubwizard/core/clubwizard", "/home/a/.local/opt/clubwizard"},
-		{macPackage, "/Applications/ClubWizard.app/Contents/MacOS/clubwizard", "/Applications/ClubWizard.app"},
+		{macPackage, "/Applications/ClubWizard.app/Contents/MacOS/clubwizard-core", "/Applications/ClubWizard.app"},
 	} {
 		thePackage = c.pkg
 		if got := AppDir(filepath.FromSlash(c.exe)); got != filepath.FromSlash(c.want) {

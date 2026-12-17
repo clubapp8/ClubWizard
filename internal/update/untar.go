@@ -24,14 +24,15 @@ var linuxPackage = appPackage{
 	unpack: untar,
 }
 
-// macPackage is the macOS app's tar.gz (scripts/build-macos.sh): Firefox
-// VPN.app, for Apple silicon and Intel, as the disk image holds it. The
+// macPackage is the macOS app's tar.gz (scripts/build-macos.sh): ClubWizard.app, with the core
+// named clubwizard-core (clubwizard would collide with ClubWizard on case-insensitive disks).
+// For Apple silicon and Intel, as the disk image holds it. The
 // app's folder is the bundle, so an update replaces its Contents.
 var macPackage = appPackage{
 	name:   func(v string) string { return "ClubWizard-" + v + "-macOS.tar.gz" },
 	file:   "ClubWizard-macOS.tar.gz",
 	app:    "Contents/MacOS/ClubWizard",
-	core:   "Contents/MacOS/clubwizard",
+	core:   "Contents/MacOS/clubwizard-core",
 	unpack: untar,
 }
 
