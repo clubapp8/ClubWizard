@@ -1,0 +1,7 @@
+user-data/
+*.exe
+*.so
+/dist/
+/out/
+*.test
+*.log
