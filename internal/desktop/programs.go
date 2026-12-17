@@ -11,8 +11,8 @@ import (
 // ownPrograms are this app's own executables, which never skip the VPN by
 // choice.
 var ownPrograms = map[string]bool{
-	"clubwizard.exe": true, "clubwizard.exe": true, "clubwizard-tun.exe": true,
-	"clubwizard": true, "clubwizard": true, "clubwizard-tun": true,
+	"clubwizard.exe": true, "clubwizard-tun.exe": true,
+	"clubwizard": true, "clubwizard-tun": true,
 }
 
 // runningPrograms are the programs running on this computer, for the TUN
