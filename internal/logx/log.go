@@ -1,6 +1,7 @@
 package logx
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,9 +16,11 @@ import (
 var (
 	// Verbose enables CONNECT destinations and debug lines; the dashboard
 	// can change it at runtime.
-	Verbose   atomic.Bool
-	logMu     sync.Mutex
-	logOutput io.Writer = os.Stderr
+	Verbose atomic.Bool
+	// jsonFormat writes each log line as one JSON object (SetJSON).
+	jsonFormat atomic.Bool
+	logMu      sync.Mutex
+	logOutput  io.Writer = os.Stderr
 )
 
 // SetOutput changes where log lines are written; the dashboard's log
@@ -28,11 +31,31 @@ func SetOutput(w io.Writer) {
 	logMu.Unlock()
 }
 
+// SetJSON switches the log lines written to the output between the plain
+// text form ("2026-01-02T15:04:05Z INFO  message") and one JSON object per
+// line ({"time":"...","level":"INFO","msg":"..."}). Plain text is the
+// default; the dashboard's log view is the same either way.
+func SetJSON(on bool) {
+	jsonFormat.Store(on)
+}
+
+// jsonLine is one log line in the JSON form.
+type jsonLine struct {
+	Time  string `json:"time"`
+	Level string `json:"level"`
+	Msg   string `json:"msg"`
+}
+
 func logEvent(level, format string, args ...any) {
 	message := hideUserName(fmt.Sprintf(format, args...))
 	now := time.Now()
 	logMu.Lock()
-	fmt.Fprintf(logOutput, "%s %-5s %s\n", now.Format(time.RFC3339), level, message)
+	if jsonFormat.Load() {
+		line, _ := json.Marshal(jsonLine{Time: now.Format(time.RFC3339), Level: level, Msg: message})
+		fmt.Fprintf(logOutput, "%s\n", line)
+	} else {
+		fmt.Fprintf(logOutput, "%s %-5s %s\n", now.Format(time.RFC3339), level, message)
+	}
 	logMu.Unlock()
 	Logs.add(now, level, message)
 }

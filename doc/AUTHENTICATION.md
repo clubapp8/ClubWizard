@@ -18,7 +18,7 @@ These values are not interchangeable. A ProxyPass update does not imply an OAuth
 
 ## Sign-in and account flow
 
-Accounts are added from the dashboard ([DASHBOARD.md](DASHBOARD.md)) or with `-add-account` on the terminal. The dashboard sign-in (`signin_flow.go`) runs in the background and asks the person for input when FxA needs it:
+Accounts are added from the dashboard ([DASHBOARD.md](DASHBOARD.md)) or the app. The dashboard sign-in (`signin_flow.go`) runs in the background and asks the person for input when FxA needs it:
 
 | FxA situation | Step | API used |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ Accounts are added from the dashboard ([DASHBOARD.md](DASHBOARD.md)) or with `-a
 | Fastly image CAPTCHA during any call | `need_captcha` | answered inside the challenge solver through `fxa.WithCaptchaSolver` |
 | Email typed in another letter case than the account's (errno 120) | none | login again with the email the error names, and the typed one as `originalLoginEmail` |
 
-The password's key stretching uses the email exactly as the account has it, so FxA refuses another letter case and names the account's own spelling; `fxa.Login` repeats the sign-in once with it, as Firefox does, and the account is stored under that spelling (`fxa.SignedInEmail`). Email and authenticator verification allow up to five rejected codes. Network errors, HTTP 406 challenge failures, and temporary server errors keep the same code prompt open for another submission within the 15-minute sign-in deadline. The terminal `-add-account` supports email codes and confirmation links only.
+The password's key stretching uses the email exactly as the account has it, so FxA refuses another letter case and names the account's own spelling; `fxa.Login` repeats the sign-in once with it, as Firefox does, and the account is stored under that spelling (`fxa.SignedInEmail`). Email and authenticator verification allow up to five rejected codes. Network errors, HTTP 406 challenge failures, and temporary server errors keep the same code prompt open for another submission within the 15-minute sign-in deadline.
 
 An account can also come from a browser sign-in (`POST /signin/browser`): the app's webview shows accounts.firefox.com as Firefox desktop's sync sign-in (`context=fx_desktop_v3&service=sync`) and captures the session token from the page's `fxaccounts:login` WebChannel message, with every code and CAPTCHA handled in the page itself. The page sends that message right after the password, before any code the sign-in asks for, so the app hands the token over at once and keeps the page open. The core (`startBrowser` in `signin_flow.go`) asks `GET /recovery_email/status` (`fxa.SessionVerified`) every 3 seconds until FxA reports the session confirmed, then exchanges the token (`fxa.OAuthToken`, retried briefly while FxA still answers errnos 104 and 138); the app closes the page once that sign-in has finished, and cancels it when the page is closed first. The account is stored without a password, so signing it in again goes through the browser too. The webview reaches the pages through the core's sign-in proxy (`POST /signin/browser/proxy`, `internal/signinproxy`), which connects the way the core's own account requests do, with no account and the VPN off; the app sets it with WebView2's `--proxy-server` on Windows, androidx.webkit's `ProxyController` on Android, and `WKWebsiteDataStore.proxyConfigurations` on macOS 14 and later (on earlier macOS the page connects by itself).
 

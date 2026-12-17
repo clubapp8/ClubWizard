@@ -1,0 +1,65 @@
+name: Release
+
+# Optional. The 8 VPN app builds the core from source and does not download these files;
+# this workflow is for people who want the binaries.
+on:
+  push:
+    tags: ["v1.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: libfxcore.so (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { abi: arm64-v8a,   goarch: arm64, goarm: "" }
+          - { abi: armeabi-v7a, goarch: arm,   goarm: "7" }
+          - { abi: x86_64,      goarch: amd64, goarm: "" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Version from the tag
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          if ! echo "$v" | grep -qE '^1\.[0-9]+\.[0-9]+$'; then echo "::error::bad tag $GITHUB_REF_NAME"; exit 1; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+      - name: Build
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          mkdir -p out
+          go build -trimpath -ldflags "-s -w -buildid= -X github.com/clubapp8/ClubWizard/internal/version.Current=${VERSION}" \
+            -o "out/libfxcore-${{ matrix.abi }}.so" ./cmd/fxcore
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libfxcore-${{ matrix.abi }}
+          path: out
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: libfxcore-*
+          merge-multiple: true
+          path: dist
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum libfxcore-*.so | tee SHA256SUMS.txt
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

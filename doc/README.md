@@ -11,14 +11,12 @@ The current source and nearby tests are authoritative. These guides explain exis
 | First development task | [Development workflow](DEVELOPMENT.md), [architecture](ARCHITECTURE.md) | `go.mod` and the affected source file |
 | Login, OAuth, Guardian, quota | [Authentication](AUTHENTICATION.md) | `internal/fxa`, `internal/guardian`, `internal/proxy/proxypass.go` |
 | Multi-account mode, config.json, data folder | [Multi-account mode](MULTI-ACCOUNT.md) | `internal/accounts`, `internal/config`, `internal/proxy/accounts.go`, `internal/service/daemon.go` |
-| Web dashboard, API, sign-in steps | [Dashboard](DASHBOARD.md) | `cmd/clubwizard`: `dashboard.go`, `dashboard_api.go`, `signin_flow.go`, `web/` |
-| SOCKS, H2/H3, renewal, pool, concurrency | [Sessions and transports](SESSIONS.md) | `cmd/clubwizard`: `socks.go`, `upstream_h2.go`, `pool.go`, `controller.go`, `renewal.go` |
+| Web dashboard, API, sign-in steps | [Dashboard](DASHBOARD.md), [API additions](API-ADDITIONS.md) | `internal/service`: `dashboard.go`, `dashboard_api.go`, `health.go`, `signin_flow.go`, `web/` |
+| SOCKS, H2/H3, renewal, pool, concurrency | [Sessions and transports](SESSIONS.md) | `internal/proxy`: `socks.go`, `upstream_h2.go`, `pool.go`, `controller.go`, `renewal.go` |
 | Settings, server selection, data-folder files | [Configuration and state](CONFIGURATION.md) | `internal/config`, `proxy.ResolveWithStateAndCountry`, state helpers |
 | Implement a behavior change | [Change guide](CHANGE-GUIDE.md) | The matching source/test row |
-| Operate or troubleshoot the proxy | [Operator guide](OPERATOR.md) | Dashboard, `-help`, installer as applicable |
-| Tray icon, status screen, notifications | [Operator guide](OPERATOR.md), [change guide](CHANGE-GUIDE.md) | `internal/desktop`: `tray.go`, `console_ui.go`, `platform_*.go`; `internal/service/client.go` |
-| TUN mode | [Operator guide](OPERATOR.md#tun-mode), [change guide](CHANGE-GUIDE.md#change-the-tun-mode) | `internal/desktop/tun.go`, `internal/service/tun.go`, `internal/tunservice`, `internal/tunstack`, `internal/wfp`, `internal/egress`, `internal/tunapi`, `cmd/clubwizard-tun` |
-| The app's updates | [Operator guide](OPERATOR.md#app-updates), [change guide](CHANGE-GUIDE.md#change-the-apps-updates) | `internal/update`, `internal/service/update.go`, `internal/signing`, `tools/sign` |
+| Operate or troubleshoot the proxy | [Operator guide](OPERATOR.md) | Dashboard, `cmd/fxcore -help` |
+| The update check | [Development workflow](DEVELOPMENT.md#signing-key), [change guide](CHANGE-GUIDE.md) | `internal/update`, `internal/service/update.go`, `internal/signing`, `tools/sign` |
 
 ## Documentation map
 
@@ -30,21 +28,22 @@ The current source and nearby tests are authoritative. These guides explain exis
 | [AUTHENTICATION.md](AUTHENTICATION.md) | Credential lifetimes, sign-in flow, renewal, quota and challenge handling |
 | [SESSIONS.md](SESSIONS.md) | Session admission/draining, locks, pooling, failure handling, stream forwarding |
 | [CONFIGURATION.md](CONFIGURATION.md) | Data-folder files, selection rules, status and persisted-state contracts |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | Local setup, edit loop, builds, completion expectations |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | Local setup, edit loop, Android build, releases, completion expectations |
 | [CHANGE-GUIDE.md](CHANGE-GUIDE.md) | Concrete change recipes, review checks, documentation maintenance |
-| [OPERATOR.md](OPERATOR.md) | Running on Windows and Linux, tray icon, systemd service, commands, troubleshooting |
+| [API-ADDITIONS.md](API-ADDITIONS.md) | `GET /api/health`, the `failover` status object, `-log-format` |
+| [OPERATOR.md](OPERATOR.md) | Running the core, flags, WARP, routing, troubleshooting |
 
 The root [README.md](../README.md) is the user entry point.
 
 ## Fast orientation
 
-- Module: `github.com/clubapp8/ClubWizard`; executable: `./cmd/clubwizard` (service, dashboard, proxy); internal packages: `fxa`, `guardian`, `serverlist`, `accounts`, `config`, `controlplane`, `securefile`, `resolver`.
+- Module: `github.com/clubapp8/ClubWizard`; executable: `./cmd/fxcore` (the headless runner: service, dashboard, proxy); internal packages: `service`, `proxy`, `fxa`, `guardian`, `serverlist`, `accounts`, `config`, `controlplane`, `securefile`, `resolver`.
 - Data: SOCKS5 CONNECT -> controller/pool -> H2 over TLS/TCP or H3 over QUIC/UDP -> Fastly -> target TCP. SOCKS5 UDP ASSOCIATE -> CONNECT-UDP on an HTTP/2 connection of its own -> Fastly -> target UDP.
 - Control: per-account FxA OAuth -> Guardian ProxyPass -> bearer token for CONNECT; the account manager picks the account.
-- Settings and accounts: `user-data/` next to the executable (the desktop app's data folder when the core sits beside `clubwizard.exe`), edited through the dashboard (`127.0.0.1:10820`).
-- Default SOCKS5 listener: `127.0.0.1:10810`; dashboard: `127.0.0.1:10820`.
-- Run modes: status screen in an interactive terminal (also a double-click), plain log (`-plain` or non-interactive), tray (`-tray`), desktop app core process (`-app`, started by the Flutter app), the update of the desktop app (`-update`, a copy of the core), systemd on Linux (plain log mode).
-- The proxy has no direct-target fallback; connections go directly only by the opt-in routing rules. On Windows the desktop app's TUN mode sends every app's TCP, and UDP on the ports Mozilla carries, to the core through the TUN service (`cmd/clubwizard-tun`), and the app updates itself on Windows, Linux, and macOS (`internal/update`, the core's `-update`).
+- Settings and accounts: the data folder given with `-data-dir`, edited through the dashboard (`127.0.0.1:10820`) or the app.
+- Default SOCKS5 listener: `127.0.0.1:10810`, `127.0.0.1:1819` as started by the app; dashboard: `127.0.0.1:10820` (on Android a free loopback port, announced by `FXCORE_READY`).
+- Run mode: one, `cmd/fxcore`, started by the 8 VPN app as `libfxcore.so` (or by hand with `go run ./cmd/fxcore -data-dir DIR`).
+- The proxy has no direct-target fallback; connections go directly only by the opt-in routing rules.
 - Ordinary development uses isolated local tests. Real-account tests have explicit side effects and opt-in requirements.
 
 Use symbol names rather than historical line numbers when navigating. Keep each behavior documented in its owning guide and link to it from other documents.

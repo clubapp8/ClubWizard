@@ -1,6 +1,6 @@
 # Sessions, Transports, and Concurrency
 
-The relevant implementation is in [cmd/clubwizard](../cmd/clubwizard): `controller.go`, `renewal.go`, `pool.go`, `session.go`, `tunnel.go`, `upstream_h2.go`, `upstream_h3.go`, `upstream_h1.go`, `socks.go`, and `relay.go`. Read [authentication](AUTHENTICATION.md) for pass acquisition.
+The relevant implementation is in [internal/proxy](../internal/proxy): `controller.go`, `renewal.go`, `pool.go`, `session.go`, `tunnel.go`, `upstream_h2.go`, `upstream_h3.go`, `upstream_h1.go`, `socks.go`, and `relay.go`. Read [authentication](AUTHENTICATION.md) for pass acquisition.
 
 ## Ownership and admission
 
@@ -147,7 +147,7 @@ A packet is never waited for. One the connection cannot take now (the flow-contr
 
 UDP counts toward the account's quota and the traffic like TCP, and keeps the engine awake while a flow is open. A pass the proxy refuses (401, 403, 407) is replaced as for a TCP tunnel.
 
-The TUN service and Android's VPN are clients like any other, on the core's TUN listener (`Daemon.OpenTunListener`): one association per app socket on desktop (`tun.SOCKS5Associate`), per app socket and destination on Android (hev-socks5-tunnel). The VPN carries only what `Daemon.VPNUDPPorts` lists, the ports above without QUIC (443) unless `tun.quic` is set, or a destination the routing sends directly; the listener keeps to that rule (`SOCKSServer.AllowUDP`, `Daemon.TunnelAllowsUDP`), and drops the rest without opening a stream. Apps' QUIC falls back to TCP: at once on desktop, whose TUN service answers with an ICMP unreachable, and after the app's own wait on Android, whose library cannot.
+Android's VPN is a client like any other, on the core's TUN listener (`Daemon.OpenTunListener`): one association per app socket and destination (hev-socks5-tunnel). The VPN carries only what `Daemon.VPNUDPPorts` lists, the ports above without QUIC (443) unless `tun.quic` is set, or a destination the routing sends directly; the listener keeps to that rule (`SOCKSServer.AllowUDP`, `Daemon.TunnelAllowsUDP`), and drops the rest without opening a stream. Apps' QUIC falls back to TCP after the app's own wait on Android, whose library cannot answer with an ICMP unreachable.
 
 A TCP tunnel is a little faster than HTTP/3 through CONNECT-UDP. Refusing QUIC keeps browsers on the faster path, keeps a call's packets off a download's connection, and tells an app at once when the network cuts the connection (a TCP reset, where QUIC would wait for its own timeout).
 

@@ -4,22 +4,21 @@ The service runs from a configuration file and a set of stored Firefox Accounts.
 
 Accounts are managed in the [dashboard](DASHBOARD.md) (add, sign in again, reorder, enable/disable, use now, remove). Use only accounts you are authorized to use and respect Mozilla's service terms.
 
-## Commands
+## Runner flags
 
-| Command | Effect |
+Accounts are added, reordered and removed from the dashboard or the app; there are no terminal account commands in this repository. The runner `cmd/fxcore` takes the flags below; the full list is in [OPERATOR.md](OPERATOR.md#command-line).
+
+| Flag | Effect |
 | --- | --- |
-| `clubwizard` | Run the service: dashboard and proxy |
-| `clubwizard -add-account` | Sign in on the terminal (email, password, emailed code) and store the account at the end of the priority order |
-| `clubwizard -list-accounts` | Print accounts in priority order with status, usage, and the active account |
-| `clubwizard -panel` | Set the panel login (random when left empty) |
-| `-data-dir PATH` | Use another data folder (with any of the above) |
+| `-data-dir PATH` | The data folder (required): accounts, `config.json`, logs |
+| `-off` | Account and location management only: the proxy stays off |
 | `-verbose` | Force verbose logs regardless of the config |
 
-Accounts added from the dashboard take effect immediately. After `-add-account` or `-panel` on the terminal, restart a running service.
+Accounts added from the dashboard take effect immediately.
 
-## Portable data folder
+## Data folder
 
-All data lives in a `user-data` folder **next to the executable**. A core in the Windows desktop app's `core` folder (or beside `clubwizard.exe`) uses the app's `user-data` instead, so the core shares the app's accounts and settings. The one exception is a core beside the macOS or Linux app (`clubwizard_vpn` in the same folder, without a `portable` file): it uses the app's data folder (`~/Library/Application Support/ClubWizard`, or `$XDG_DATA_HOME/clubwizard`). (Not `data`: Flutter keeps its own files in a `data` folder beside the app.) Moving the program's folder moves its data. If the folder is read-only (for example under `Program Files`), startup fails with a message; move the program or pass `-data-dir`.
+All data lives in the data folder given with `-data-dir`. If the folder cannot be written, startup fails with a message; pass another `-data-dir`.
 
 ```text
 <program folder>/
@@ -60,8 +59,8 @@ Files are written atomically with owner-only permissions on POSIX systems. On Wi
 | `accounts.switch_threshold_percent` | `95` | Used share of an account's quota at which the next account takes over (47.5 GB of 50 GB); with no other account to take over, the active one goes on to the end of its quota |
 | `accounts.order` | `[]` | Priority order: `{"id": "...", "enabled": true}` entries |
 | `dashboard.enabled` / `listen` | `true` / `127.0.0.1:10820` | Web dashboard; `enabled` can only be changed in the file |
-| `dashboard.username` / `password_hash` | empty | Dashboard login; set from Settings or `-panel` (bcrypt hash) |
-| `network.api_relay` | empty | The user's own relay (an `https://` URL; a Cloudflare Worker or a PHP file, [docs/relay](../../docs/relay)) for the FxA, Guardian, Remote Settings, geo-file, and flag requests; see [OPERATOR.md](OPERATOR.md#guardian-returns-http-451-region_unavailable) |
+| `dashboard.username` / `password_hash` | empty | Dashboard login; set from Settings (bcrypt hash) |
+| `network.api_relay` | empty | The user's own relay (an `https://` URL; a Cloudflare Worker or a PHP file, the base project's `docs/relay`) for the FxA, Guardian, Remote Settings, geo-file, and flag requests; see [OPERATOR.md](OPERATOR.md#guardian-returns-http-451-region_unavailable) |
 | `network.api_relay_enabled` | `true` | Enables only the personal relay; off preserves its address and does not disable shared relays |
 | `network.shared_relay_enabled` | `true` | Shared Guardian relay recovery after HTTP 451, independent of the personal switch. An enabled personal relay takes priority; a disabled saved personal address does not block shared recovery |
 | `network.api_relay_ech` | `on` | Encrypted Client Hello to the relay, so the network does not see its name: `on` (or empty: with ECH when the relay's name has a key, otherwise without), `require` (no request without ECH), or `off`. A relay on Cloudflare takes it; see [OPERATOR.md](OPERATOR.md#hiding-the-relays-name-ech) |
@@ -95,7 +94,7 @@ Files are written atomically with owner-only permissions on POSIX systems. On Wi
 | `routing.warp_other_ports` | `true` | Whether TCP and UDP to the ports Mozilla does not connect to go through WARP while WARP carries the connections; off, they do not go out |
 | `routing.resolve_domains` | `false` | Look names up to apply IP rules (DNS over HTTPS through Mozilla, never the local DNS) |
 | `routing.geosite_url` / `geoip_url` / `update_interval` | Iran-v2ray-rules `geosite.dat` / Iran-v2ray-rules `geoip.dat` / `240h` | List sources and how often they are downloaded again |
-| `system_proxy.mode` | `clear` | Windows, applied by the tray, the app mode, or the status screen running the proxy; the user's choice is kept here, so the next start uses it: `set` (Windows' proxy setting points at the local proxy while it runs) or `clear` (system proxy off, once); any other value is refused |
+| `system_proxy.mode` | `clear` | Kept for the base project's desktop apps, which are not part of this repository; `set`, `clear` or `tun`, any other value is refused |
 | `logging.verbose` | `false` | Log CONNECT destinations (privacy sensitive) |
 
 New accounts are appended to `accounts.order` automatically. Entries for deleted accounts are dropped. Set `enabled` to `false` to keep an account stored but out of rotation.
@@ -109,7 +108,7 @@ New accounts are appended to `accounts.order` automatically. Entries for deleted
 | `ready` | Can supply a ProxyPass | — |
 | `reserved` | Usage reached the switch threshold while another account could take over (reason code `quota_threshold`), or the quota is spent (`quota_exhausted`: nothing left in the quota headers, or HTTP 429) | At the quota reset (`X-Quota-Reset`); after one hour when the reset is unknown |
 | `unavailable` | Guardian rejected the account after refresh and activation | After 15 minutes |
-| `reauth_required` | FxA rejected the stored refresh token | After signing in again (dashboard or `-add-account`) |
+| `reauth_required` | FxA rejected the stored refresh token | After signing in again (dashboard or app) |
 
 Rules:
 
@@ -133,7 +132,6 @@ The active account id survives restarts in `user-data/state.json`. `status.json`
 | Atomic owner-only writes | [internal/securefile](../internal/securefile/securefile.go) |
 | Pass acquisition across accounts | [internal/proxy/accounts.go](../internal/proxy/accounts.go) |
 | Supervisor, account and settings operations | [internal/service/daemon.go](../internal/service/daemon.go), [engine.go](../internal/service/engine.go) |
-| Terminal commands | [cmd/clubwizard/commands.go](../cmd/clubwizard/commands.go) |
 | Data folder, account store opening, order reconciliation | [internal/service/paths.go](../internal/service/paths.go) |
 | Quota checks, early checks, in-place switch | `checkQuota`, `noteTraffic` in [renewal.go](../internal/proxy/renewal.go) and [controller.go](../internal/proxy/controller.go) |
 
@@ -142,5 +140,4 @@ Tests: `internal/config/config_test.go`, `internal/accounts/accounts_test.go`, `
 ## Limits
 
 - Background token refreshes cannot show a CAPTCHA; an account blocked there eventually needs a new sign-in from the dashboard.
-- The terminal `-add-account` handles email codes and confirmation links only; use the dashboard for TOTP, unblock codes, and CAPTCHAs.
 - Changes made by terminal commands while the service runs are picked up after a restart.

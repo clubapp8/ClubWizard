@@ -1,7 +1,7 @@
 // Command fxcore runs the Firefox VPN core headless, as a child process of the 8 VPN app.
 //
-// It is built inside the upstream core's module (the workflow copies this folder to
-// core/cmd/fxcore), because the core keeps its packages under internal/.
+// It lives in this module (cmd/fxcore) because the core keeps its packages under internal/;
+// the 8 VPN workflow checks this repository out and builds ./cmd/fxcore for Android.
 //
 // What it does:
 //   - applies the few settings 8 VPN controls (listen address, location, transport, IP version),
@@ -72,7 +72,17 @@ func main() {
 	upstream := flag.String("upstream", "", "host:port of a local SOCKS5 proxy (Aether) that carries every connection to Mozilla")
 	off := flag.Bool("off", false, "account and location management only: the proxy stays off")
 	verbose := flag.Bool("verbose", false, "log more")
+	logFormat := flag.String("log-format", "text", `log lines on standard error: "text" or "json" (one JSON object per line)`)
 	flag.Parse()
+
+	switch *logFormat {
+	case "text":
+	case "json":
+		logx.SetJSON(true)
+	default:
+		fmt.Fprintf(os.Stderr, "fxcore: -log-format must be text or json, not %q\n", *logFormat)
+		os.Exit(2)
+	}
 
 	if strings.TrimSpace(*dataDir) == "" {
 		fmt.Fprintln(os.Stderr, "fxcore: -data-dir is required")

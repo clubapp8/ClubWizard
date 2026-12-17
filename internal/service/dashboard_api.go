@@ -142,11 +142,13 @@ type StatusView struct {
 	ExitMismatch *exitMismatchView           `json:"exit_mismatch,omitempty"`
 	LastTest     *proxy.ConnectionTestResult `json:"last_test,omitempty"`
 	Accounts     map[string]int              `json:"accounts"`
-	Threshold    float64                     `json:"switch_threshold_percent"`
-	Dashboard    map[string]any              `json:"dashboard"`
-	DataDir      string                      `json:"data_dir"`
-	DNS          string                      `json:"dns"`
-	Version      string                      `json:"version"`
+	// Failover says how the accounts take over from each other (health.go).
+	Failover  *FailoverView  `json:"failover,omitempty"`
+	Threshold float64        `json:"switch_threshold_percent"`
+	Dashboard map[string]any `json:"dashboard"`
+	DataDir   string         `json:"data_dir"`
+	DNS       string         `json:"dns"`
+	Version   string         `json:"version"`
 	// CanExit is set when POST /app/exit can end the hosting process.
 	CanExit bool `json:"can_exit"`
 	// SystemProxy mirrors system_proxy.mode; SystemProxySupported is set
@@ -287,6 +289,7 @@ func (d *Daemon) StatusView() (StatusView, error) {
 			view.ActiveAccount = &list[i]
 		}
 	}
+	view.Failover = failoverFor(list, cfg.Accounts.SwitchThresholdPercent)
 	listen := cfg.Dashboard.Listen
 	if addr := d.PrivateDashboardAddress(); addr != "" {
 		listen = addr

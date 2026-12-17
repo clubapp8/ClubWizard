@@ -11,4 +11,4 @@ token in `<data-dir>/local-api.token` (header `X-Local-Token`). It stops on SIGT
 its standard input closes.
 
 Flags: `-data-dir` (required), `-listen`, `-country`, `-transport` (h2, h3, h1), `-ip-version`,
-`-upstream` (local SOCKS5 proxy that carries every connection to Mozilla), `-off`, `-verbose`.
+`-upstream` (local SOCKS5 proxy that carries every connection to Mozilla), `-off`, `-verbose`, and `-log-format text|json` (default `text`; `json` writes one JSON object per log line).

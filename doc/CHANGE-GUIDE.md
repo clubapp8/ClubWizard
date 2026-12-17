@@ -13,9 +13,9 @@ Use this guide after the [development workflow](DEVELOPMENT.md). It maps common 
 
 Prefer symbol searches to hardcoded line ranges:
 
-```powershell
+```bash
 rg -n 'ResolveWithStateAndCountry|ServerFailover' internal/proxy internal/service
-rg -n 'UpdateToken|updateCurrentSessionToken|adoptPass' cmd/clubwizard
+rg -n 'UpdateToken|updateCurrentSessionToken|adoptPass' internal/proxy
 rg -n '^func Test' -g '*_test.go' .
 ```
 
@@ -85,34 +85,20 @@ Server code in `internal/service`: `dashboard.go` (routes and `guard`), `dashboa
 - Add or extend `internal/service/dashboard_test.go`; check the page in a browser against an isolated data folder.
 - Update [DASHBOARD.md](DASHBOARD.md).
 
-## Change the tray, the status screen, or notifications
-
-Sources: `internal/desktop`: `tray.go` (menu, polling, notifications), `console_ui.go` (status screen), `platform_windows.go` / `platform_other.go` (console, notifications, single instance), `trayicon.go`; `internal/service/client.go` (API calls with the local token).
-
-- The tray talks to the daemon only through the dashboard API with `X-Local-Token`; add an API endpoint rather than reaching into the daemon.
-- The plain log mode (the systemd service on Linux) runs without a desktop, a console, or a user profile; code it runs must not depend on them.
-- On Windows, do not start a script host or system tool (PowerShell, `icacls`, `sc`), ask for elevation, or install a service: antivirus heuristics flag the program for them. `notify` does nothing on Windows for that reason; the tray icon and its tooltip show the state.
-- Pass notification text as separate arguments, never through a shell or script (`notify-send` takes it after `--`), and never include tokens or account secrets.
-- Keep Linux and macOS builds CGO-free: check `GOOS=linux CGO_ENABLED=0 go vet ./...` and `GOOS=darwin CGO_ENABLED=0 go vet ./cmd/...`.
-- Update [OPERATOR.md](OPERATOR.md) and, for files in the data folder, [CONFIGURATION.md](CONFIGURATION.md).
-
 ## Compatibility
 
 During development there is no backward compatibility: change file formats, settings, flags, and APIs directly and remove the old code instead of migrating. Old data folders may need a fresh sign-in; that is acceptable until a release is published.
 
 ## Release a new version
 
-The version is `version` in `app/pubspec.yaml`, `major.minor.patch`: the patch number for fixes, the minor number for new features, the major number for large changes; the number after `+` (the Android build number) only rises. The build scripts pass it to the app and the core (`version.Current`). A tray stops starting the service itself once a newer version served its data folder (and quits when that copy stops), and the status screen and dashboard show the version, so every build given to users needs a new number.
+The version comes from the git tag `v<major>.<minor>.<patch>`: the patch number for fixes, the minor number for new features, the major number for large changes. `.github/workflows/release.yml` passes it to the build as `-X github.com/clubapp8/ClubWizard/internal/version.Current=<version>`. The 8 VPN app builds the core from source with its own workflow and shows a fixed version number in `OtherScreens.kt`; when a new core version is wanted there, change the workflow's ldflags value and that constant together ([DEVELOPMENT.md](DEVELOPMENT.md#releases)).
 
-## Change the status screen or location latency
+## Change location latency
 
-Sources: `console_ui.go` (screen, keys, backends), `ping.go` (measurement, fastest location), `engine.go` (`fastest` at start).
+Sources: `internal/proxy/ping.go` (measurement, fastest location), `internal/service/ping.go` (orchestration), `internal/service/engine.go` (`fastest` at start).
 
-- The screen reads and acts through `consoleBackend`; give the daemon and the API backends the same behavior, and add an API endpoint for anything the client mode needs.
-- Never print to stderr while the screen is shown; logs go to the file and the screen's log view.
-- Keep every key reachable on the Persian layout (`keyAliases`).
 - Latency must be measured through the tunnel: the servers share an anycast range, and local tunnels accept TCP at once. Keep refused locations unretried and the whole measurement bounded (`pingTotalLimit`).
-- Update [OPERATOR.md](OPERATOR.md) (keys, latency) and [DASHBOARD.md](DASHBOARD.md) (API).
+- Update [OPERATOR.md](OPERATOR.md) (latency) and [DASHBOARD.md](DASHBOARD.md) (API).
 
 ## Change DNS resolution
 
@@ -121,28 +107,6 @@ Sources: `internal/resolver` (servers, racing, cache), `internal/service/network
 - Every connection the program opens to a host name must go through `resolver.Dial` or `resolver.LookupNetIP`; never `net.Dial` with a name or `net.DefaultResolver` directly.
 - Never resolve SOCKS target names locally; they belong to the exit.
 - Tests use local DoH or UDP servers and replace `systemDNS`; they must not query public resolvers.
-
-## Change the TUN mode
-
-Sources: core side `internal/desktop/tun.go` (`tunSync`: dial, hello, update an older service, open, bind, route, close), `internal/service/tun.go` (the mode, its SOCKS listener, the status), `internal/egress` (the core's own sockets), `internal/netstate` (ignores the TUN adapter); service side `cmd/clubwizard-tun`, `internal/tunservice` (sessions, update; installing in `service_windows.go`, `service_linux.go` (systemd), `service_darwin.go` (launchd); elevating in `client_*.go`; DNS kept in the TUN by `filters_*.go`, on macOS through `macdns.go`), `internal/tunstack` (the only sing-tun importer; Linux's table and rules in `options_linux.go`), `internal/wfp`, `internal/tun` (FakeDNS); protocol `internal/tunapi` (the named pipe, the Unix socket).
-
-- The core stays unprivileged: anything that needs the system's rights belongs in the service, and the core never elevates. Keep every outgoing socket of the core bound outside the TUN while it runs (`egress.Dialer`, `egress.Control`, `egress.ListenUDP`), or its connections loop back into its own proxy.
-- A protocol change raises `tunapi.Protocol` (and `MinProtocol` when old peers can no longer be served); `update` and `uninstall` must stay understood in every version, so any app can replace or remove any service.
-- Keep cleanup tied to the core's connection to the service, the WFP session dynamic, and the open-then-route order (the core binds and reconnects before routes exist). What a crash of the service leaves (Linux's rules, macOS' DNS settings) is undone when it starts again: note anything new it changes before changing it.
-- On Linux and macOS the socket is open to every user: the service answers a client only after `tunapi.Allowed` (root, or a user who installed it), and the client trusts only a socket served by root.
-- The service accepts updates signed with its key only ([Development](DEVELOPMENT.md#signing-key)); never weaken `readSigned`.
-- Update [OPERATOR.md](OPERATOR.md#tun-mode), the app's texts, and the tests; the gVisor tests need `-tags with_gvisor`. A change to routes, DNS, or the channel on Linux or macOS runs the end-to-end test too (`e2e_test.go`; CI runs it on its Linux and macOS computers).
-
-## Change the app's updates
-
-Sources: `internal/update` (download, check, `Apply`, swap, the update folder; `process_windows.go`, `process_unix.go`, `process_linux.go`, and `process_darwin.go` for the lock, the wait, and the starts; `untar.go` for the Linux and macOS archives), `internal/service/update.go` (API, download transports), `internal/desktop/app.go` (the updater, the reconnect, the TUN service refresh), `internal/signing`, `tools/sign`; the app's `app/lib/core/updates.dart`; CI's release job signs `SHA256SUMS.txt`.
-
-- Install only what the signed list names, and only a newer version; re-check the package before installing. Never run the release's Setup for an update (its rollback keeps replaced files).
-- Never touch `user-data`, the portable marker, or Setup's uninstaller, nor anything in the app's folder that the new version does not replace; every failure must leave the old version whole and runnable.
-- The package layouts, versioned release aliases, `SHA256SUMS.txt.sig`, and `.github/updates.json` remain a contract with already installed clients during the manifest transition. Preserve them until their retirement is explicitly chosen. New clients read `ClubWizard/updates.json` in `clubapp8/update-manifests` (`app/lib/app_info.dart`, `app/lib/update_manifest.dart`), cache complete download metadata, and pass a source to the core. Fixed filenames require a signed version comment in the checksum list, or a matching signed versioned alias for older releases.
-- `mandatory` controls a non-dismissible update notice only; it must not block connections or force an immediate installation. Manifest announcements use `app/lib/core/announcements.dart` and `app/lib/ui/announcement_panel.dart`; preserve date/platform/version filters, revision-based delivery history, and in-app action routing. Messages must remain independent of whether an update is available.
-- Compact manifests select shared metadata from `releases[version]`. The Flutter reader resolves `base_url`, `checksums_file`, `signature_file`, and download filenames into complete URLs before caching or sending a `Source` to the core. Keep per-file HTTPS overrides and Android's separate stable/latest versions intact; the core's API continues to receive the expanded source.
-- Update [OPERATOR.md](OPERATOR.md#app-updates), and [DASHBOARD.md](DASHBOARD.md) for the API.
 
 ## Change status, persistence, or logs
 
@@ -156,11 +120,10 @@ Find the writer and every reader before changing a field: `status.json` is read 
 | Credential flow, sign-in, timing, API recovery | [AUTHENTICATION.md](AUTHENTICATION.md) |
 | Accounts, failover, config fields | [MULTI-ACCOUNT.md](MULTI-ACCOUNT.md) |
 | Dashboard pages, API, security | [DASHBOARD.md](DASHBOARD.md) |
-| Tray icon, status screen | [OPERATOR.md](OPERATOR.md) |
-| TUN mode, app updates | [OPERATOR.md](OPERATOR.md), [ARCHITECTURE.md](ARCHITECTURE.md) |
+| Runner flags, private API additions | [OPERATOR.md](OPERATOR.md), [API-ADDITIONS.md](API-ADDITIONS.md) |
 | Locks, admission/draining, transport/pool behavior | [SESSIONS.md](SESSIONS.md) |
 | Data-folder files, selection rules, status contract | [CONFIGURATION.md](CONFIGURATION.md) |
-| Running, systemd install, troubleshooting | [OPERATOR.md](OPERATOR.md) |
+| Running the core, flags, troubleshooting | [OPERATOR.md](OPERATOR.md) |
 | Toolchain or build procedure | [DEVELOPMENT.md](DEVELOPMENT.md) |
 
 Keep [README.md](README.md) as the directory index. Link to the owning guide instead of duplicating tables. For documentation-only work, validate links, referenced symbols and test families, English text, and changed source contracts.

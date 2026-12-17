@@ -1,96 +1,85 @@
-# ClubWizard core
+# ClubWizard
 
-An unofficial Go client for Mozilla's Firefox VPN (IP Protection) service. It signs in with Firefox Accounts, obtains a Guardian ProxyPass, and serves a local SOCKS5 CONNECT proxy through Mozilla's Fastly HTTP/2 (or experimental HTTP/3) proxies. Several accounts can be stored; when the active one has used its quota threshold (95% by default; the last usable account goes on to the end of its quota), the next one takes over without dropping open connections. A built-in web dashboard manages accounts, settings, logs, and connection tests.
+ClubWizard is the Firefox VPN core used by the 8 VPN Android app. It signs in with Firefox Accounts,
+keeps a pool of accounts with automatic failover, and serves a local SOCKS5 / HTTP proxy. The app runs
+it as a child process (`libfxcore.so`).
 
-The proxy carries TCP traffic, and UDP on the ports Mozilla's proxy allows, from applications configured to use SOCKS5. Firefox does not need to be installed or running. There is no SOCKS5 BIND; the desktop app adds a TUN mode for the whole computer.
+> **Unofficial.** This project is not made, endorsed or supported by Mozilla and is not affiliated with
+> it. Firefox and Mozilla are trademarks of the Mozilla Foundation. Use only accounts you are
+> authorized to use, and respect Mozilla's service terms.
 
-## Quick start
+## Features
 
-1. Run the program: double-click `clubwizard.exe` on Windows, or start `./clubwizard` in a Linux terminal. The window shows a status screen with a numbered list of actions and runs the proxy until you quit it; if the desktop app (or a tray started with `-tray`) already runs the core for the same data folder, the window controls that one instead. A `user-data` folder is created next to the program; beside the desktop app (`clubwizard.exe`) the core uses the app's data folder.
-2. Open the dashboard at <http://127.0.0.1:10820/app/> (option **1** on the status screen).
-3. On **Accounts**, choose **Add account** and sign in with a Firefox Account (email code, authenticator code, unblock code, and CAPTCHA prompts are shown when Mozilla asks for them).
-4. Point applications at the SOCKS5 proxy `127.0.0.1:10810` (it also serves HTTP proxy clients). By default (**Clear system proxy**) only applications set up by hand use it; on Windows, **Set system proxy** (the tray menu, the status screen, or the dashboard's Settings) points Windows' proxy setting at it while it runs.
-5. Optional: on the dashboard's **Servers** page, test the real delay and pick a server, or choose **Auto (fastest)**.
+- SOCKS5 (CONNECT and UDP ASSOCIATE) and an HTTP proxy on one local port.
+- Several Firefox Accounts; the next one takes over at a quota threshold (default 95%).
+- Upstream over HTTP/2 (default), HTTP/3 or HTTP/1, with an optional upstream SOCKS5 proxy (WARP engine).
+- Location choice: recommended, `fastest` by measured delay, or a country code.
+- Optional routing of a region's sites directly, DNS settings, sleeping when unused.
+- A private local API and web dashboard for accounts, settings, logs and tests.
 
-Everything else (location, ports, threshold, dashboard login, transport) is on the **Settings** tab or in `user-data/config.json`. See the [operator guide](doc/OPERATOR.md) for the tray icon, Linux/systemd, and troubleshooting.
+## Repository layout
 
-**The `user-data` folder holds account credentials.** Keep it private; do not share or zip the program folder with it. Use only accounts you are authorized to use and respect Mozilla's terms.
-
-## Project layout
-
-```text
-cmd/clubwizard/   Program entry: flags, run modes, one-shot commands; Windows icon resources
-tools/winres/            Generator of the Windows icon and version resources
-internal/service/        Service supervisor, dashboard and its API, API client
-internal/service/web/    Dashboard page, styles, and script (embedded in the binary)
-internal/proxy/          Accounts bridge, location selection, SOCKS5, H2/H3 sessions, renewal
-internal/desktop/        Tray icon, terminal status screen, desktop app mode, notifications
-internal/logx/           Logging and the log file
-internal/version/        Program version
-internal/fxa/            Firefox Accounts sign-in, HAWK, OAuth, Fastly challenge
-internal/guardian/       Guardian ProxyPass, quota usage, activation, status errors
-internal/serverlist/     Remote Settings server list and Firefox record filters
-internal/accounts/       Account storage, quota threshold, and failover policy
-internal/config/         config.json schema, defaults, and the portable data folder
-internal/controlplane/   Shared HTTP client for all control-plane API calls
-internal/securefile/     Atomic owner-only writes for credentials and settings
-internal/resolver/       Configurable DNS (DoH, DoT, plain) for Mozilla's servers and APIs
-scripts/                 Linux systemd installer
-doc/                     Maintained guides
+```
+cmd/fxcore/    Headless runner (built as libfxcore.so for Android)
+internal/      The core: accounts, sign-in, proxy, routing, service and its local API
+mobile/        Entry points for embedding in an Android process
+tools/sign/    Signing tool for the update check
+doc/           Developer and operator guides (start with doc/README.md)
 ```
 
-Country flags in the dashboard come from [flag-icons](https://github.com/lipis/flag-icons) 7.2.3 (MIT, see `internal/service/web/flags/LICENSE`).
+## Build
 
-Tests sit next to the code they cover (`<name>_test.go`). See [ARCHITECTURE.md](doc/ARCHITECTURE.md) for package boundaries and call paths.
+Go 1.27.2 or newer (see `go.mod`).
+
+```
+go vet ./... && go test ./...
+
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
+  go build -trimpath -ldflags "-s -w -buildid= -X github.com/clubapp8/ClubWizard/internal/version.Current=1.0.22" \
+  -o libfxcore.so ./cmd/fxcore
+```
+
+Use `GOARCH=arm GOARM=7` or `GOARCH=amd64` for the other Android ABIs. To try it on a computer:
+`go run ./cmd/fxcore -data-dir ./dev-data`.
+
+The 8 VPN workflow builds the core from this repository's source (branch `main`), without a release.
+Pushing a tag `v1.x.y` also runs `.github/workflows/release.yml`, which publishes the three Android
+binaries with `SHA256SUMS.txt`; that is optional and only for standalone use.
+
+## Command line
+
+```
+libfxcore.so -data-dir DIR [-listen 127.0.0.1:1819] [-country ""|fastest|CC] [-transport h2|h3|h1]
+             [-ip-version auto|dual|ipv6_first|ipv4|ipv6] [-upstream HOST:PORT] [-off]
+             [-verbose] [-log-format text|json]
+```
+
+`-data-dir` is required. `-off` starts with the proxy off (accounts and locations only). The core prints
+`FXCORE_READY <host:port>` on standard output when its API is up, logs to standard error, and stops on
+SIGTERM or when standard input closes.
+
+## Local API
+
+The API listens on a loopback address announced by `FXCORE_READY`. Every request needs the token from
+`<data-dir>/local-api.token` in the `X-Local-Token` header. Main paths (full list: [doc/DASHBOARD.md](doc/DASHBOARD.md)):
+
+| Path | Purpose |
+| --- | --- |
+| `GET /api/status` | Engine state, active account, exit, usage, and `failover` |
+| `GET /api/health` | `{ok, phase, code, proxy_listening, active_account, accounts_usable, version}`; with `?ready=1` the HTTP status is 503 while the proxy is not serving |
+| `POST /api/power` | Turn the proxy on or off |
+| `GET /api/accounts`, `POST /api/signin` | Accounts and sign-in |
+| `GET/PUT /api/settings`, `POST /api/location` | Settings and location |
+| `GET /api/logs`, `GET /api/connections` | Logs and connections |
+
+`failover` in `/api/status` shows the switch threshold, the usable account count, the active account's
+use, the percent left before the switch, and the next account. Details: [doc/API-ADDITIONS.md](doc/API-ADDITIONS.md).
 
 ## Documentation
 
-The development guides are in English. The public relay setup guide is in Persian.
-
-| Document | Purpose |
-| --- | --- |
-| [Documentation index](doc/README.md) | Task routing and the complete development reference |
-| [Operator guide](doc/OPERATOR.md) | Running on Windows and Linux, systemd, troubleshooting |
-| [Dashboard](doc/DASHBOARD.md) | Pages, API, login, and request security |
-| [Multi-account mode](doc/MULTI-ACCOUNT.md) | Accounts, failover rules, data folder |
-| [Configuration](doc/CONFIGURATION.md) | `config.json` and the files in the data folder |
-| [Development workflow](doc/DEVELOPMENT.md) | Setup, scoped edit workflow, builds |
-
-## Build and local verification
-
-Run commands from the project root. The module declares Go `1.27.2`. Dependency versions are pinned in [go.mod](go.mod) and [go.sum](go.sum).
-
-```powershell
-go test -count=1 -timeout=180s ./...
-go vet ./...
-```
-
-Build a Windows AMD64 executable (no CGO needed):
-
-```powershell
-$env:GOOS = 'windows'; $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'
-go generate ./cmd/clubwizard   # icon and version information, after a version change
-go build -trimpath -o dist\clubwizard.exe ./cmd/clubwizard
-```
-
-The ordinary test suite uses local fixtures and synthetic credentials. Real account tests require separate, explicit opt-in.
-
-## Recorded verification and limits
-
-Live H2 traffic, concurrent requests, an OAuth refresh accepted by Guardian, and natural ProxyPass renewal with an open connection have been verified against the real service. The multi-account service and the dashboard are covered by tests with local fixtures.
-
-Account eligibility, server availability, and quotas depend on the service. Credentials are stored as plaintext JSON with owner-only permissions on Linux; there is no Windows DPAPI integration. The dashboard has no HTTPS: when it is opened from another device, its traffic (including passwords typed into it) crosses the network unencrypted.
-
-## Android runner
-
-`cmd/fxcore` is the headless runner used by the 8 VPN Android app. Build it as a static binary:
-
-```
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w -buildid=" -o libfxcore.so ./cmd/fxcore
-```
-
-See `cmd/fxcore/README.md` for its flags and the `FXCORE_READY` handshake.
+[doc/README.md](doc/README.md) is the index. Taking changes from the base project: [doc/SYNC-UPSTREAM.md](doc/SYNC-UPSTREAM.md).
 
 ## License
 
-GPL-3.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+GPL-3.0, see [LICENSE](LICENSE). Parts of this program derive from an earlier GPL-3.0 project; see
+[NOTICE](NOTICE) and [UPSTREAM.md](UPSTREAM.md).
